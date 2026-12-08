@@ -1,0 +1,37 @@
+name: SwiftSample
+options:
+  bundleIdPrefix: com.appsflyer.segment
+  deploymentTarget:
+    iOS: "14.0"
+packages:
+  SegmentAppsFlyeriOS:
+    path: ../..
+targets:
+  SwiftSample:
+    type: application
+    platform: iOS
+    sources:
+      - SwiftSample
+    dependencies:
+      - package: SegmentAppsFlyeriOS
+        product: segment-appsflyer-ios
+      - sdk: AppTrackingTransparency.framework
+    configFiles:
+      Debug: Keys.xcconfig
+      Release: Keys.xcconfig
+    info:
+      path: SwiftSample/Info.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: SwiftSample
+        AF_DEV_KEY: $(AF_DEV_KEY)
+        APPLE_APP_ID: $(APPLE_APP_ID)
+        SEGMENT_WRITE_KEY: $(SEGMENT_WRITE_KEY)
+        NSUserTrackingUsageDescription: This sample uses your device's advertising identifier to verify AppsFlyer attribution and the Segment destination integration.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.appsflyer.segment.SwiftSample
+            CFBundleURLSchemes:
+              - afqa-segment
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
