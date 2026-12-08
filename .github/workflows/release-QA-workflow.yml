@@ -26,7 +26,7 @@ jobs:
     uses: ./.github/workflows/unit-tests-workflow.yml
 
   Prepere-To-QA-and-Release:
-    needs: [Check-If-ReleaseNotes-Pushed]
+    needs: [Check-If-ReleaseNotes-Pushed, Run-Unit-Tests]
     if: needs.Check-If-ReleaseNotes-Pushed.outputs.answer == 'false'
     uses: ./.github/workflows/prepare-for-QA-and-release.yml
 
