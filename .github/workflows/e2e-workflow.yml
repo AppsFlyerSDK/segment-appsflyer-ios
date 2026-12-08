@@ -7,10 +7,10 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v4
     - uses: maxim-lobanov/setup-xcode@v1
       with:
-        xcode-version: '16.4'
+        xcode-version: latest-stable
     - name: Install tools
       run: |
         command -v jq >/dev/null || brew install jq

@@ -23,7 +23,7 @@ jobs:
   Run-Unit-Tests:
     needs: Check-If-ReleaseNotes-Pushed
     if: needs.Check-If-ReleaseNotes-Pushed.outputs.answer == 'false'
-    uses: ./.github/workflows/unit-tests-workflow.yml
+    uses: ./.github/workflows/ci.yml
 
   Run-E2E:
     needs: [Check-If-ReleaseNotes-Pushed, Run-Unit-Tests]

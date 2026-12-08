@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+jobs:
+  build-test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Build iOS
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -scheme segment-appsflyer-ios \
+            -destination 'generic/platform=iOS Simulator' \
+            | xcbeautify
+
+      - name: Build tvOS
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -scheme segment-appsflyer-ios \
+            -destination 'generic/platform=tvOS Simulator' \
+            | xcbeautify
+
+      - name: Test
+        run: |
+          set -o pipefail
+          SIMULATOR_ID=$(xcrun simctl list devices available iOS | grep -m 1 "iPhone" | grep -oE '\([A-Z0-9-]+\)' | tr -d '()')
+          if [ -z "$SIMULATOR_ID" ]; then
+            echo "No available iPhone simulator found"
+            exit 1
+          fi
+          xcodebuild test \
+            -scheme segment-appsflyer-ios \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            | xcbeautify
