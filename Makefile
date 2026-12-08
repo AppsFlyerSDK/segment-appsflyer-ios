@@ -40,7 +40,7 @@ sample-run: sample ## Build via sample, then run on SIMULATOR and stream console
 e2e: ## Build SwiftSample and run local iOS E2E (.af-e2e/test-plan.json). Needs a booted simulator + jq.
 	@command -v jq >/dev/null || { echo "jq is required (brew install jq)"; exit 1; }
 	xcrun simctl boot '$(SIMULATOR)' 2>/dev/null || true
-	open -a Simulator
+	@if [ -z "$${CI:-}" ]; then open -a Simulator; fi
 	./scripts/af-scenario-runner.sh --platform ios --plan .af-e2e/test-plan.json --build
 
 check: test build-tvos sample ## Run tests, the tvOS build, and the sample build
