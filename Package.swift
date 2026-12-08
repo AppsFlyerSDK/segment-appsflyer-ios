@@ -1,35 +1,35 @@
-// swift-tools-version:5.3
-// The swift-tools-version declares the minimum version of Swift required to build this package.
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let package = Package(
     name: "segment-appsflyer-ios",
     platforms: [
-        .iOS(.v10)
+        .iOS(.v13),
+        .tvOS(.v13)
     ],
     products: [
-        // Products define the executables and libraries a package produces, and make them visible to other packages.
         .library(
             name: "segment-appsflyer-ios",
-            targets: ["segment-appsflyer-ios"]),
+            targets: ["SegmentAppsFlyeriOS"]),
     ],
     dependencies: [
-        // Dependencies declare other packages that this package depends on.
-        .package(name: "Segment", url: "https://github.com/segmentio/analytics-ios.git" , from: "4.0.0"),
-        .package(name: "AppsFlyerLib" , url: "https://github.com/AppsFlyerSDK/AppsFlyerFramework.git", .exact("6.17.8")),
+        .package(url: "https://github.com/AppsFlyerSDK/AppsFlyerFramework.git", exact: "7.1.0"),
+        .package(url: "https://github.com/segmentio/analytics-swift.git", from: "1.9.4"),
     ],
     targets: [
-        // Targets are the basic building blocks of a package. A target can define a module or a test suite.
-        // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
-            name: "segment-appsflyer-ios",
+            name: "SegmentAppsFlyeriOS",
             dependencies: [
-                "Segment",
-                .product(name: "AppsFlyerLib", package: "AppsFlyerLib"),
-                ],
-            path: "segment-appsflyer-ios/Classes",
-            publicHeadersPath: ""
-            )
+                .product(name: "AppsFlyerLib", package: "AppsFlyerFramework"),
+                .product(name: "Segment", package: "analytics-swift"),
+            ],
+            path: "Sources/SegmentAppsFlyeriOS"
+        ),
+        .testTarget(
+            name: "SegmentAppsFlyeriOSTests",
+            dependencies: ["SegmentAppsFlyeriOS"],
+            path: "Tests/SegmentAppsFlyeriOSTests"
+        ),
     ]
 )
