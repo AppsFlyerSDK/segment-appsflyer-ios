@@ -1,3 +1,15 @@
+### 7.1.0
+* Updated to AppsFlyer iOS SDK 7.1.0
+* Rebuilt as a Segment Analytics-Swift destination, distributed through Swift Package Manager only
+* Breaking: the host app now owns AppsFlyer setup and start (`initialize(devKey:appId:)`, delegates, `start()`); the destination no longer configures or starts the SDK
+* Breaking: removed manual mode, the factory delegate methods, the Objective-C API, and CocoaPods support
+* Breaking: `identify` no longer writes the customer user ID, currency, or custom data to AppsFlyer
+* Uses the AppsFlyer SDK 7 adapter listener and reporter, so the destination no longer takes the conversion or deep link delegate slots
+* Added `Direct Deep Link` and `Deferred Deep Link` Segment events
+* Breaking: the destination no longer sends `Organic Install` or `Deep Link Opened`
+* A non-numeric `revenue` string is no longer sent to AppsFlyer as `NaN`
+* See the migration section in the README for the replacement of each removed API
+
 ### 6.17.8
 * Updated AppsFlyer iOS SDK to 6.17.8
 * Refactored plugin version to use a single internal constant for improved maintainability
