@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+jobs:
+  build-test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Build iOS
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -scheme segment-appsflyer-ios \
+            -destination 'generic/platform=iOS Simulator' \
+            | xcbeautify
+
+      - name: Build tvOS
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -scheme segment-appsflyer-ios \
+            -destination 'generic/platform=tvOS Simulator' \
+            | xcbeautify
+
+      - name: Test
+        id: test
+        run: |
+          set -o pipefail
+          SIMULATOR_ID=$(xcrun simctl list devices available iOS | grep -m 1 "iPhone" | grep -oE '\([A-Z0-9-]+\)' | tr -d '()')
+          if [ -z "$SIMULATOR_ID" ]; then
+            echo "No available iPhone simulator found"
+            exit 1
+          fi
+          rm -rf TestResults.xcresult
+          xcodebuild test \
+            -scheme segment-appsflyer-ios \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -resultBundlePath TestResults.xcresult \
+            | xcbeautify
+
+      - name: Test summary
+        if: always()
+        run: |
+          {
+            echo "## Test summary"
+            echo ""
+            if [ ! -d TestResults.xcresult ]; then
+              echo "No result bundle produced."
+              exit 0
+            fi
+            SUMMARY=$(xcrun xcresulttool get test-results summary --path TestResults.xcresult --compact)
+            echo "$SUMMARY" | jq -r '
+              "| Metric | Count |",
+              "| --- | --- |",
+              "| Result | \(.result) |",
+              "| Total | \(.totalTestCount) |",
+              "| Passed | \(.passedTests) |",
+              "| Failed | \(.failedTests) |",
+              "| Skipped | \(.skippedTests) |"
+            '
+            echo ""
+            COUNT=$(echo "$SUMMARY" | jq '.testFailures // [] | length')
+            if [ "$COUNT" -gt 0 ]; then
+              echo "### Failures"
+              echo "$SUMMARY" | jq -r '.testFailures[] | "- `\(.testIdentifierString // .testName)`: \(.failureText)"'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,2 @@
+// .env lines are KEY=VALUE, which is valid xcconfig syntax. Values can't contain "//".
+#include? ".env"

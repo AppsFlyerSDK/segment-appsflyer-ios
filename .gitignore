@@ -46,3 +46,12 @@ Carthage
 carthage.sh
 
 .build/
+
+.reviews/
+
+.env
+
+/docs/specs/*
+/docs/plans/*
+
+.af-e2e/reports/

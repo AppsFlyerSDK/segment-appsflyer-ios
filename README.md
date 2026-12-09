@@ -2,11 +2,9 @@
 
 # AppsFlyer integration for Segment.
 
-## This is a Segment wrapper for AppsFlyer SDK that is built with iOS SDK v6.17.8.
+## This is a Segment wrapper for AppsFlyer SDK that is built with iOS SDK v7.1.0.
 
-[![Version](https://img.shields.io/badge/cocoapods-compatible-brightgreen?logo=cocoapods&logoColor=green&style=flat)](http://cocoapods.org/pods/segment-appsflyer-ios)
-[![Carthage compatible](https://img.shields.io/badge/Carthage-not_compatible-C20000.svg?style=flat)](https://github.com/Carthage/Carthage)
-[![CI - Tests](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/unit-tests-workflow.yml/badge.svg)](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/unit-tests-workflow.yml)
+[![CI](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/ci.yml)
 
 ----------
 🛠 In order for us to provide optimal support, please contact AppsFlyer support through the Customer Assistant Chatbot for assistance with troubleshooting issues or product guidance. </br>
@@ -15,492 +13,398 @@ To do so, please follow [this article](https://support.appsflyer.com/hc/en-us/ar
 ----------
 
 
-## Table of content
+## Table of contents
 
-- [Breaking changes](#breaking-changes)
+- [Breaking changes in 7.x](#breaking-changes)
 - [Installation](#installation)
-- [Manual mode](#manual)
-- [Usage](#usage) 
-  - [Objective-C](#usage-obj-c)
-  - [Swift](#usage-swift)
-- [Get Conversion Data](#getconversiondata)
-  - [Objective-C](#gcd-obj-c)
-  - [Swift](#gcd-swift)
-- [Unified Deep linking](#DDL)
-    - [Swift](#ddl-swift)
-- [Install Attributed event](#install_attributed)
+- [Usage](#usage)
+  - [Setup rules](#setup-rules)
+  - [Optional host setup](#optional-host-setup)
+- [What the destination does](#what-it-does)
+  - [Tracked events](#tracked-events)
+  - [Install Attributed and Organic Install events](#install_attributed)
+  - [Deep link events](#deep-link-events)
+  - [What the destination never does](#never-does)
+  - [Segment dashboard settings](#dashboard)
+- [Get conversion data in your app](#getconversiondata)
+- [Unified deep linking in your app](#DDL)
 - [Additional AppsFlyer SDK setup](#additional_setup)
 - [Send consent for DMA compliance](#dma_support)
-- [Examples](#examples) 
+- [Migration from 6.x](#migration)
+  - [API replacements](#migration-api)
+  - [Behavior changes](#migration-behavior)
+- [Known limitations](#known-limitations)
+- [Examples](#examples)
 
 
-## <a id="breaking-changes"> ❗ Breaking Changes
+## <a id="breaking-changes"></a>Breaking changes in 7.x
 
-- From version `6.3.2`, we use `xcframework` for iOS platform, then you need to use cocoapods version >= 1.10
+Version 7.1.0 rebuilds the integration as a Segment Analytics-Swift destination. The destination only bridges data between Segment and AppsFlyer. Your app owns the AppsFlyer SDK: you set the dev key and app ID, you set the delegates, and you start the SDK.
 
-## <a id="installation">Installation
+This breaks the 6.x integration. Read [Migration from 6.x](#migration) before you upgrade.
 
-### Cocoapods
 
-To install the segment-appsflyer-ios integration:
+## <a id="installation"></a>Installation
 
-1. Simply add this line to your [CocoaPods](http://cocoapods.org) `Podfile`:
+The package is available through Swift Package Manager only.
 
-**Production** version: 
-```ruby
-pod 'segment-appsflyer-ios', '6.17.8'
-```
+**Requirements**
 
-**Strict mode SDK** version: 
-```ruby
-pod 'segment-appsflyer-ios/Strict', '6.17.8'
-```
-Use the strict mode SDK to completely remove IDFA collection functionality and AdSupport framework dependencies (for example, when developing apps for kids).
+- iOS 13+ or tvOS 13+
+- Segment [Analytics-Swift](https://github.com/segmentio/analytics-swift) 1.9.4 or a later 1.x release
+- AppsFlyerFramework at the SDK version in the title above (the package pulls it in automatically)
 
-2. Run `pod install` in the project directory
+**Xcode**
 
-### Swift Package Manager
-  
- In XCode, go to **File** > **Swift Package** > **Add Package dependency...** And add https://github.com/AppsFlyerSDK/segment-appsflyer-ios for the package dependency url. 
+Go to **File** > **Add Package Dependencies...**, enter `https://github.com/AppsFlyerSDK/segment-appsflyer-ios` as the package URL, and add the `segment-appsflyer-ios` product to your app target.
 
-## <a id="manual"> Manual mode
-Starting version `6.8.0`, we support a manual mode to seperate the initialization of the AppsFlyer SDK and the start of the SDK. In this case, the AppsFlyer SDK won't start automatically, giving the developper more freedom when to start the AppsFlyer SDK. Please note that in manual mode, the developper is required to implement the API ``AppsFlyerLib.shared().start()`` in order to start the SDK. 
-<br>If you are using CMP to collect consent data this feature is needed. See explanation [here](#dma_support).
-### Example:
-#### objective-c:  
-```objective-c
-  SEGAppsFlyerIntegrationFactory* factoryWithManualMode = [SEGAppsFlyerIntegrationFactory createWithManualMode:YES];
-``` 
-#### swift  
-```swift
-  let factoryWithManualMode = SEGAppsFlyerIntegrationFactory.create(withManualMode: true);
-``` 
-Please look at the examples below to see how to use the manual mode with delegate. \
-To start the AppsFlyer SDK, use the `start()` API, like the following :
-#### objective-c:  
-```objective-c
- [[AppsFlyerLib shared] start];
- [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue: nil usingBlock:^(NSNotification * _Nonnull note) {
-     [[AppsFlyerLib shared] start];
- }]; 
-``` 
-#### swift  
-```swift
- AppsFlyerLib.shared().start()
- NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { Notification in
-     AppsFlyerLib.shared().start()
- }
-```   
-Note - The `addObserver` call ensures that every launch of the app (from background to foreground) is recorded correctly. </br>See a more detailed explanation [here](https://dev.appsflyer.com/hc/docs/integrate-ios-sdk#full-example)
-  
-## <a id="usage"> Usage
+**Package.swift**
 
-First of all, you must provide values for AppsFlyer Dev Key, Apple App ID (iTunes) and client secret in Segment's **dashboard** for AppsFlyer integration
-
-### <a id="usage-obj-c"> Usage - Objective-C
-
-Open `AppDelegate.h` and add:
-
-```objective-c
-#import "SEGAppsFlyerIntegrationFactory.h"
-```
-
-In `AppDelegate.m` ➜ `didFinishLaunchingWithOptions`:
-
-```objective-c
-
-    // For ApsFlyer debug logs
-    [AppsFlyerLib shared].isDebug = YES;
-    
-//    [[AppsFlyerLib shared] waitForATTUserAuthorizationWithTimeoutInterval:60];
-    /*
-     Based on your needs you can either pass a delegate to process deferred
-     and direct deeplinking callbacks or disregard them.
-     If you choose to use the delegate, see extension to this class below
-     */
-    SEGAppsFlyerIntegrationFactory* factoryNoDelegate = [SEGAppsFlyerIntegrationFactory instance];
-//    SEGAppsFlyerIntegrationFactory* factoryWithDelegate = [SEGAppsFlyerIntegrationFactory createWithLaunchDelegate:self];
-
-// To use the manual mode, use the following method
-//    SEGAppsFlyerIntegrationFactory* factoryNoDelegate = [SEGAppsFlyerIntegrationFactory createWithManualMode:YES];
-//    SEGAppsFlyerIntegrationFactory* factoryWithDelegate = [SEGAppsFlyerIntegrationFactory createWithLaunchDelegate:self andManualMode:YES];
-
-    
-    SEGAnalyticsConfiguration *config = [SEGAnalyticsConfiguration configurationWithWriteKey:@"SEGMENT_KEY"];
-    [config use:factoryNoDelegate];
-//    [config use:factoryWithDelegate];  // use this if you want to get conversion data in the app. Read more in the integration guide
-    config.enableAdvertisingTracking = YES;       //OPTIONAL
-    config.trackApplicationLifecycleEvents = YES; //OPTIONAL
-    config.trackDeepLinks = YES;                  //OPTIONAL
-    config.trackPushNotifications = YES;          //OPTIONAL
-    [SEGAnalytics debug:YES];                     //OPTIONAL
-    [SEGAnalytics setupWithConfiguration:config];
-```
-
-In `AppDelegate.m` ➜ `applicationDidBecomeActive`:
-```objective-c
-- (void)applicationDidBecomeActive:(UIApplication *)application {
-    // Getting user consent dialog. Please read https://dev.appsflyer.com/hc/docs/integrate-ios-sdk#enabling-app-tracking-transparency-att-support
-    if (@available(iOS 14, *)) {
-        [ATTrackingManager requestTrackingAuthorizationWithCompletionHandler:^(ATTrackingManagerAuthorizationStatus status) {
-            //....
-        }];
-    }
-}
-```
-### <a id="usage-swift"> Usage - Swift
-
-1. Open/Create `<Your-App-name>-Bridging-Header.h`  and add:
-
-```objective-c
-#import "SEGAppsFlyerIntegrationFactory.h"
-```
-![image](https://user-images.githubusercontent.com/50541317/90022182-e5768900-dcba-11ea-8bfd-180cc6f28700.png)
-
-2. Add path to the Bridging header under Build Settings > Swift Compiler - General > Objective-C Bridging Header
-![image](https://user-images.githubusercontent.com/50541317/90022174-e1e30200-dcba-11ea-8785-0303aebe75e2.png)
-
-3. Open `AppDelegate.swift` and add:
+Add the dependency:
 
 ```swift
-import Segment
+.package(url: "https://github.com/AppsFlyerSDK/segment-appsflyer-ios.git", exact: "7.1.0")
+```
+
+Add the product to your target:
+
+```swift
+.product(name: "segment-appsflyer-ios", package: "segment-appsflyer-ios")
+```
+
+Then import the module:
+
+```swift
+import SegmentAppsFlyeriOS
+```
+
+
+## <a id="usage"></a>Usage
+
+Your app configures and starts AppsFlyer. The destination listens to the SDK and reports to it, and it never changes the SDK configuration. Add this to `application(_:didFinishLaunchingWithOptions:)`:
+
+```swift
+import UIKit
 import AppsFlyerLib
-import segment_appsflyer_ios
-```
+import Segment
+import SegmentAppsFlyeriOS
 
-4. In `didFinishLaunchingWithOptions` add:
-```swift 
-    // For AppsFLyer debug logs uncomment the line below
-    // AppsFlyerLib.shared().isDebug = true
-//    AppsFlyerLib.shared().waitForATTUserAuthorization(withTimeoutInterval: 60)
+class AppDelegate: UIResponder, UIApplicationDelegate {
+    var analytics: Analytics?
 
-    /*
-     Based on your needs you can either pass a delegate to process deferred
-     and direct deeplinking callbacks or disregard them.
-     If you choose to use the delegate, see extension to this class below
-     */
-//    let factoryWithDelegate : SEGAppsFlyerIntegrationFactory = SEGAppsFlyerIntegrationFactory.create(withLaunch: self)
-    let factoryNoDelegate = SEGAppsFlyerIntegrationFactory()
-    
-    /* If you want to use the manual mode, please use the following methods
-      with or without delegate */
-     //  let factoryWithDelegate : SEGAppsFlyerIntegrationFactory = SEGAppsFlyerIntegrationFactory.create(withLaunch: self, andManualMode:true)
-   // let factoryNoDelegate = SEGAppsFlyerIntegrationFactory.create(withManualMode: true)
-    
-    
-    // Segment initialization
-    let config = AnalyticsConfiguration(writeKey: "SEGMENT_KEY")
-//    config.use(factoryWithDelegate)  // use this if you want to get conversion data in the app. Read more in the integration guide
-    config.use(factoryNoDelegate)
-    config.enableAdvertisingTracking = true       //OPTIONAL
-    config.trackApplicationLifecycleEvents = true //OPTIONAL
-    config.trackDeepLinks = true                  //OPTIONAL
-    config.trackPushNotifications = true          //OPTIONAL
-    
-    Analytics.debug(false)
-    Analytics.setup(with: config)
-```
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let af = AppsFlyerLib.shared()
+        af.initialize(devKey: "AF_DEV_KEY", appId: "APPLE_APP_ID")
+        af.handleLaunchOptions(launchOptions)
+        // Set af.delegate / af.deepLinkDelegate here if you want them, before you create the destination.
 
-In `applicationDidBecomeActive` add:
-```swift
-func applicationDidBecomeActive(_ application: UIApplication) {
-    // If you want to collect IDFA, please add the code below and read https://support.appsflyer.com//hc/en-us/articles/207032066#integration-35-support-apptrackingtransparency-att
-    if #available(iOS 14, *) {
-        ATTrackingManager.requestTrackingAuthorization(completionHandler: { (status) in
-            // ...
-        })
+        analytics = Analytics(configuration: Configuration(writeKey: "SEGMENT_WRITE_KEY").setTrackedApplicationLifecycleEvents(.all))
+        analytics?.add(plugin: AppsFlyerDestination())
+
+        af.registerSessionReadyListener { af.start() }
+        return true
     }
 }
 ```
-AppsFlyer integration responds to ```identify``` call.  To read more about it, visit [Segment identify method documentation](https://segment.com/docs/libraries/ios/#identify).
-In identify call ```traits``` dictionary  ```setCustomerUserID``` and ```currencyCode```
 
-## <a id="getconversiondata"> Get Conversion Data
-  
-  In order for Conversion Data to be sent to Segment, make sure you have enabled "Track Attribution Data" and specified App ID in AppsFlyer destination settings:
-  
-![image](https://user-images.githubusercontent.com/50541317/69795158-51b86780-11d4-11ea-9ab3-be3e669e4e3b.png)
-  
-### <a id="gcd-obj-c"> Objective-C
-  
-    
-  In order to get Conversion Data you need to:
-  
-  1. Add `SEGAppsFlyerLibDelegate` protocol to your AppDelegate.h (or other) class
-```objective-c
-#import <UIKit/UIKit.h>
-#import "SEGAppsFlyerIntegrationFactory.h"
+### <a id="setup-rules"></a>Setup rules
 
-@interface AppDelegate : UIResponder <UIApplicationDelegate, SEGAppsFlyerLibDelegate>
-```
-  2. Pass AppDelegate (or other) class when configuring Segment Analytics with AppsFlyer. Change line `[config use:[SEGAppsFlyerIntegrationFactory instance]];` to `[config use:[SEGAppsFlyerIntegrationFactory createWithLaunchDelegate:self]];`
-  3. In the class passed to the method above (AppDelegate.m by default) implement methods of the `SEGAppsFlyerLibDelegate` protocol. See sample code below:
-  
-```objective-c
-#import "AppDelegate.h"
+- Add the destination at launch, before AppsFlyer starts. The destination registers with the AppsFlyer SDK when you create it, and the SDK never replays earlier results to a late listener.
+- Set `AppsFlyerLib.shared().delegate` and `AppsFlyerLib.shared().deepLinkDelegate` before you create the destination. Registering can trigger the deferred deep link, and a `deepLinkDelegate` set afterward misses it.
+- Start AppsFlyer yourself. The destination doesn't call `start()` and doesn't react to app lifecycle notifications.
 
-@interface AppDelegate ()
+### <a id="optional-host-setup"></a>Optional host setup
 
-@end
-
-@implementation AppDelegate
-
--(void)onConversionDataSuccess:(NSDictionary*) installData {
-    BOOL first_launch_flag = [[installData objectForKey:@"is_first_launch"] boolValue];
-    NSString *status = [installData objectForKey:@"af_status"];
-    
-    if(first_launch_flag) {
-        if ([status isEqualToString:@"Non-organic"]){
-            NSString *sourceID = [installData objectForKey:@"media_source"];
-            NSString *campaign = [installData objectForKey:@"campaign"];
-            NSLog(@"This is a non-organic install. Media source: %@ Campaign: %@", sourceID, campaign);
-        } else {
-            NSLog(@"This is an organic install");
-        }
-    } else {
-        NSLog(@"Not first launch");
-    }
-};
-
-/**
- Any errors that occurred during the conversion request.
- */
--(void)onConversionDataFail:(NSError *) error {
-    NSLog(@"%@", [error description]);
-};
-
-/**
- `attributionData` contains information about OneLink, deeplink.
- */
-- (void)onAppOpenAttribution:(NSDictionary *)attributionData{
-    NSLog(@"onAppOpenAttribution");
-    for(id key in attributionData){
-        NSLog(@"onAppOpenAttribution: key=%@ value=%@", key, [attributionData objectForKey:key]);
-    }
-};
-
-/**
- Any errors that occurred during the attribution request.
- */
-- (void)onAppOpenAttributionFailure:(NSError *)error{
-    NSLog(@"%@", [error description]);
-};
-
-// Rest of your AppDelegate code
-```
+Everything else on the AppsFlyer SDK stays in your app: debug logs, ATT handling, OneLink settings, and consent. See [Additional AppsFlyer SDK setup](#additional_setup) and [Send consent for DMA compliance](#dma_support).
 
 
-### <a id="gcd-swift"> Swift
-  
-  In order to get Conversion Data you need to:
-  
-  1. Add `SEGAppsFlyerLibDelegate` protocol to your AppDelegate (or other) class
-  2. Pass AppDelegate (or other) class when configuring Segment Analytics with AppsFlyer. If you use sample code from above, change line `config.use(factoryNoDelegate)` to `config.use(factoryWithDelegate)`
-  3. Implement methods of the protocol in the class, passed as a delegate. See sample code below where AppDelegate is used for that:
-  
-  ```swift
-  class AppDelegate: UIResponder, UIApplicationDelegate, SEGAppsFlyerLibDelegate {
-    
-    var window: UIWindow?
-    
-    func onConversionDataSuccess(_ conversionInfo: [AnyHashable : Any]) {
-        guard let first_launch_flag = conversionInfo["is_first_launch"] as? Int else {
-            return
-        }
-        
-        guard let status = conversionInfo["af_status"] as? String else {
-            return
-        }
-        
-        if(first_launch_flag == 1) {
-            if(status == "Non-organic") {
-                if let media_source = conversionInfo["media_source"] , let campaign = conversionInfo["campaign"]{
-                    print("This is a Non-Organic install. Media source: \(media_source) Campaign: \(campaign)")
-                }
-            } else {
-                print("This is an organic install.")
-            }
-        } else {
-            print("Not First Launch")
-        }
-    }
-    
-    func onAppOpenAttribution(_ attributionData: [AnyHashable : Any]) {
-        print("Deep Link Data goes here:")
-        if let data = attributionData{
-          print("\(data)")
-        }
-    }
+## <a id="what-it-does"></a>What the destination does
 
-   func onConversionDataFail(_ error: Error) {
-        }
+### <a id="tracked-events"></a>Tracked events
 
-    func onAppOpenAttributionFailure(_ error: Error?) {
-    }
-    //rest of you AppDelegate code
-  }
-  ```
+Segment `track` events go to AppsFlyer as in-app events with the same name and properties.
 
-## <a id="DDL"> Unified Deep linking
-### <a id="ddl-swift"> Swift
-In order to use Unified Deep linking you need to:
-  
-  1. Add `SEGAppsFlyerDeepLinkDelegate` protocol to your AppDelegate (or other) class
-  2. Pass AppDelegate (or other) class when configuring Segment Analytics with AppsFlyer. From the sample code above, change  factoryWithDelegate to :
-  ```swift
-  let factoryWithDelegate: SEGAppsFlyerIntegrationFactory = SEGAppsFlyerIntegrationFactory.create(withLaunch: self, andDeepLinkDelegate: self)
-  ```
+The destination doesn't send these event names to AppsFlyer:
 
-  3. Implement methods of the protocol in the class, passed as a delegate. See sample code below where AppDelegate is used for that:
-  
+- `Install Attributed`
+- `Organic Install`
+- `Deep Link Opened`
+- `Direct Deep Link`
+- `Deferred Deep Link`
+- `Application Backgrounded`
+- `Application Opened`
+- `Application Foregrounded`
+
+Revenue mapping:
+
+- If the properties hold both a `revenue` value (a number other than a boolean, or a string that parses as a finite number) and a string `currency` value, the destination maps them to `af_revenue` and `af_currency` and removes the original `revenue` and `currency` keys.
+- If `revenue` doesn't parse as a finite number, or if `currency` isn't a string, the destination adds neither `af_revenue` nor `af_currency` and leaves the properties unchanged.
+- Without a `revenue` value, the properties go through unchanged.
+
+For example, `analytics.track(name: "Purchase", properties: ["revenue": 10.1, "currency": "ILS"])` reaches AppsFlyer as `Purchase` with `af_revenue: 10.1` and `af_currency: "ILS"`.
+
+### <a id="install_attributed"></a>Install Attributed and Organic Install events
+
+When AppsFlyer returns conversion data, the destination sends a Segment event:
+
+- `Install Attributed` when `af_status` is `Non-organic`, with the payload below.
+- `Organic Install` (no properties) for organic installs.
+
+Rules:
+
+- It only sends the event when **Track Attribution Data** is on in the Segment dashboard for the AppsFlyer destination.
+- It sends one install attribution event per app install. If the 6.x destination already sent it, the destination doesn't send it again.
+- If conversion data arrives before **Track Attribution Data** is enabled in Segment settings, the destination holds the latest result and forwards it if settings later enable it.
+- A conversion failure writes a log line. It sends no event.
+
+Payload:
+
+- `provider`: always `AppsFlyer`.
+- `campaign`: an object with `source` (the `media_source` value), `name` (the `campaign` value), and `ad_group` (the `adgroup` value). A missing value becomes an empty string.
+- Every other conversion field, copied as is.
+- `media_source` and `adgroup` aren't sent as top-level keys, and the original `campaign` value is replaced by the object above.
+
+### <a id="deep-link-events"></a>Deep link events
+
+When AppsFlyer resolves a deep link with the status found, the destination sends a Segment event:
+
+- `Deferred Deep Link` for a deferred deep link.
+- `Direct Deep Link` for a direct deep link.
+
+The destination sends these events whether or not **Track Attribution Data** is on, and whether or not Segment settings have arrived. A result with the status not found, or a failure, writes a log line and sends no event.
+
+Payload:
+
+- `provider`: always `AppsFlyer`.
+- `campaign`: a string in the form `source=<media source>;name=<campaign>;product=<deep link value>`. A missing value becomes an empty string.
+
+### <a id="never-does"></a>What the destination never does
+
+- It doesn't set the dev key, app ID, debug mode, conversion delegate, or deep link delegate.
+- It doesn't start the SDK or react to app lifecycle notifications.
+- It doesn't write anything to AppsFlyer on `identify`: no customer user ID, no SDK currency, no custom data.
+
+When the destination registers, it reports plugin info to AppsFlyer once: plugin Segment, the plugin version (the same as the SDK version), and the additional params `Segment: Analytics-Swift` and `Platform: iOS`. When you remove the destination with `analytics.remove(plugin:)`, it unregisters from AppsFlyer.
+
+### <a id="dashboard"></a>Segment dashboard settings
+
+The destination reads one setting, **Track Attribution Data**, on every settings update Segment delivers that includes the AppsFlyer destination. Segment's built-in defaults on an offline first launch don't include an AppsFlyer entry, so the destination keeps holding conversion data until settings enable it. Truthy boolean, numeric, and string values (`true`, `1`, `"true"`, `"1"`, `"yes"`) count as on; missing or other values count as off. The destination ignores the dev key and Apple app ID fields in the dashboard. Set both in your app with `initialize(devKey:appId:)`.
+
+
+## <a id="getconversiondata"></a>Get conversion data in your app
+
+The destination takes no delegate slot, so your app keeps full control of `AppsFlyerLibDelegate`. Set it before you create the destination:
+
 ```swift
-extension AppDelegate: SEGAppsFlyerDeepLinkDelegate {
+class AppDelegate: UIResponder, UIApplicationDelegate, AppsFlyerLibDelegate {
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let af = AppsFlyerLib.shared()
+        af.initialize(devKey: "AF_DEV_KEY", appId: "APPLE_APP_ID")
+        af.handleLaunchOptions(launchOptions)
+        af.delegate = self   // before you create the destination
+        // ...
+        return true
+    }
+
+    func onConversionDataSuccess(_ conversionInfo: [AnyHashable: Any]) {
+        guard let isFirstLaunch = conversionInfo["is_first_launch"] as? Bool, isFirstLaunch,
+              let status = conversionInfo["af_status"] as? String else { return }
+        if status == "Non-organic" {
+            let mediaSource = conversionInfo["media_source"] ?? ""
+            let campaign = conversionInfo["campaign"] ?? ""
+            print("Non-organic install. Media source: \(mediaSource) Campaign: \(campaign)")
+        } else {
+            print("Organic install")
+        }
+    }
+
+    func onConversionDataFail(_ error: Error) {
+        print(error)
+    }
+}
+```
+
+Your delegate and the destination both receive each result. To get `Install Attributed` in Segment, turn on **Track Attribution Data** in the dashboard.
+
+
+## <a id="DDL"></a>Unified deep linking in your app
+
+Set your `AppsFlyerDeepLinkDelegate` before you create the destination, so it receives the deferred deep link:
+
+```swift
+AppsFlyerLib.shared().deepLinkDelegate = self   // before you create the destination
+
+extension AppDelegate: AppsFlyerDeepLinkDelegate {
     func didResolveDeepLink(_ result: DeepLinkResult) {
         print(result)
     }
 }
-
 ```
 
+The destination also sees each result and sends the `Direct Deep Link` or `Deferred Deep Link` Segment event. See [Deep link events](#deep-link-events).
 
-## <a id="install_attributed"> Install Attributed event
 
-If you are working with networks that don't allow passing user level data to 3rd parties, you will need to apply code to filter out these networks before calling
-```objective-c
-// [self.analytics track:@"Install Attributed" properties:[properties copy]];
-```
+## <a id="additional_setup"></a>Additional AppsFlyer SDK setup
 
-## <a id="additional_setup"> Additional AppsFlyer SDK setup
-
-```objective-c
-@import AppsFlyerLib;
-
-...
-@implementation AppDelegate
-
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-    
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(integrationDidStart:) name:SEGAnalyticsIntegrationDidStart object:nil];
-    ...
-}
-
-...
-
-- (void)integrationDidStart:(nonnull NSNotification *)notification {
-    NSString *integration = notification.object;
-    if ([integration isEqualToString:@"AppsFlyer"]) {
-        /// Additional AppsFlyer SDK setup goes below
-        /// All setup is optional
-        /// To set Apple App ID and AppsFlyer Dev Key use Segment dashboard
-        /// ...
-        /// Enable ESP support for specific URLs
-        [[AppsFlyerLib shared] setResolveDeepLinkURLs:@[@"afsdktests.com"]];
-        /// Disable printing SDK messages to the console log
-        [[AppsFlyerLib shared]  setIsDebug:NO];
-        /// `OneLink ID` from OneLink configuration
-        [[AppsFlyerLib shared]  setAppInviteOneLink:@"one_link_id"];
-    }
-}
-```
-
-## <a id="dma_support"> Send consent for DMA compliance
-For a general introduction to DMA consent data, see [here](https://dev.appsflyer.com/hc/docs/send-consent-for-dma-compliance).<be>
-The SDK offers two alternative methods for gathering consent data:<br>
-- **Through a Consent Management Platform (CMP)**: If the app uses a CMP that complies with the [Transparency and Consent Framework (TCF) v2.2 protocol](https://iabeurope.eu/tcf-supporting-resources/), the SDK can automatically retrieve the consent details.<br>
-<br>OR<br><br>
-- **Through a dedicated SDK API**: Developers can pass Google's required consent data directly to the SDK using a specific API designed for this purpose.
-### Use CMP to collect consent data
-A CMP compatible with TCF v2.2 collects DMA consent data and stores it in <code>NSUserDefaults</code>. To enable the SDK to access this data and include it with every event, follow these steps:<br>
-<ol>
-  <li> Call <code>AppsFlyerLib.shared().enableTCFDataCollection(true)</code> to instruct the SDK to collect the TCF data from the device.
-  <li> Initialize <code>SEGAppsFlyerIntegrationFactory</code> using manual mode. This will allow us to delay the Conversion call in order to provide the SDK with the user consent.
-  <li> In the <code>applicationDidBecomeActive</code> lifecycle method, use the CMP to decide if you need the consent dialog in the current session to acquire the consent data. If you need the consent dialog move to step 4; otherwise move to step 5.
-  <li> Get confirmation from the CMP that the user has made their consent decision and the data is available in <code>NSUserDefaults</code>.
-  <li> Call <code>AppsFlyerLib.shared().start()</code>.
-</ol>
-
+All AppsFlyer SDK configuration lives in your app. Put it in `didFinishLaunching`, next to `initialize(devKey:appId:)`:
 
 ```swift
-func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+let af = AppsFlyerLib.shared()
 
-    // For AppsFLyer debug logs uncomment the line below
-    AppsFlyerLib.shared().isDebug = true
-    AppsFlyerLib.shared().waitForATTUserAuthorization(timeoutInterval: 60)
-    AppsFlyerLib.shared().enableTCFDataCollection(true)
-    let factoryWithDelegateAndManual: SEGAppsFlyerIntegrationFactory =SEGAppsFlyerIntegrationFactory.create(withLaunch: self, andDeepLinkDelegate: self, andManualMode: true)
-  
-    // Segment initialization
-    let config = AnalyticsConfiguration(writeKey: "SEGMENT_KEY")
-    config.use(factoryWithDelegateAndManual)
-    config.enableAdvertisingTracking = true       //OPTIONAL
-    config.trackApplicationLifecycleEvents = true //OPTIONAL
-    config.trackDeepLinks = true                  //OPTIONAL
-    config.trackPushNotifications = true          //OPTIONAL
-  
-    Analytics.debug(true)
-    Analytics.setup(with: config)
-    return true
-}
+// Print SDK messages to the console log
+af.isDebug = true
 
-func applicationDidBecomeActive(_ application: UIApplication) {
-    if(cmpManager!.hasConsent()){
-        //CMP manager already has consent ready - you can start
-        AppsFlyerLib.shared().start()
-    }else{
-        //CMP doesn't have consent data ready yet
-        //Waiting for CMP completion and data ready and then start
-        cmpManager?.withOnCmpButtonClickedCallback({ CmpButtonEvent in
-            AppsFlyerLib.shared().start()
-        })
-    }
-    
+// Enable ESP support for specific URLs
+af.resolveDeepLinkURLs = ["afsdktests.com"]
+
+// OneLink ID from your OneLink configuration
+af.appInviteOneLinkID = "one_link_id"
+```
+
+SDK 7 doesn't wait for the ATT prompt (`waitForATTUserAuthorization` is deprecated). To collect the IDFA before the first session, add `NSUserTrackingUsageDescription` to your Info.plist, request tracking authorization inside the session-ready block, and call `start()` when the prompt completes. See the [AppsFlyer ATT guide](https://support.appsflyer.com/hc/en-us/articles/207032066#integration-35-support-apptrackingtransparency-att):
+
+```swift
+import AppTrackingTransparency
+
+af.registerSessionReadyListener {
     if #available(iOS 14, *) {
-        ATTrackingManager.requestTrackingAuthorization { (status) in
-            switch status {
-            case .denied:
-                print("AuthorizationSatus is denied")
-            case .notDetermined:
-                print("AuthorizationSatus is notDetermined")
-            case .restricted:
-                print("AuthorizationSatus is restricted")
-            case .authorized:
-                print("AuthorizationSatus is authorized")
-            @unknown default:
-                fatalError("Invalid authorization status")
-            }
+        ATTrackingManager.requestTrackingAuthorization { _ in
+            DispatchQueue.main.async { af.start() }
         }
+    } else {
+        af.start()
     }
 }
 ```
 
-### Manually collect consent data
-If your app does not use a CMP compatible with TCF v2.2, use the SDK API detailed below to provide the consent data directly to the SDK.
-<ol>
-  <li> Initialize <code>SEGAppsFlyerIntegrationFactory</code> using manual mode. This will allow us to delay the Conversion call in order to provide the SDK with the user consent.
-  <li> In the <code>applicationDidBecomeActive</code> lifecycle method determine whether the GDPR applies or not to the user.<br>
-  - If GDPR applies to the user, perform the following: 
-      <ol>
-        <li> Given that GDPR is applicable to the user, determine whether the consent data is already stored for this session.
-            <ol>
-              <li> If there is no consent data stored, show the consent dialog to capture the user consent decision.
-              <li> If there is consent data stored continue to the next step.
-            </ol>
-        <li> To transfer the consent data to the SDK create an AppsFlyerConsent object with the following parameters:<br>
-          - <code>forGDPRUserWithHasConsentForDataUsage</code>- Indicates whether the user has consented to use their data for advertising purposes.
-          - <code>hasConsentForAdsPersonalization</code>- Indicates whether the user has consented to use their data for personalized advertising.
-        <li> Call <code>AppsFlyerLib.shared().setConsentData(AppsFlyerConsent(forGDPRUserWithHasConsentForDataUsage: Bool, hasConsentForAdsPersonalization: Bool))</code>. 
-        <li> Call <code>AppsFlyerLib.shared().start()</code>.
-      </ol><br>
-    - If GDPR doesn’t apply to the user perform the following:
-      <ol>
-        <li> Call <code>AppsFlyerLib.shared().setConsentData(AppsFlyerConsent(nonGDPRUser: ()))</code>.
-        <li> It is optional to initialize <code>SEGAppsFlyerIntegrationFactory</code> using manual mode not mandatory as before.
-      </ol>
-</ol>
+
+## <a id="dma_support"></a>Send consent for DMA compliance
+
+For a general introduction to DMA consent data, see [here](https://dev.appsflyer.com/hc/docs/send-consent-for-dma-compliance).
+
+The SDK offers two methods to gather consent data:
+
+- **Through a Consent Management Platform (CMP)**: If the app uses a CMP that complies with the [Transparency and Consent Framework (TCF) v2.2 protocol](https://iabeurope.eu/tcf-supporting-resources/), the SDK can retrieve the consent details automatically.
+- **Through a dedicated SDK API**: You pass Google's required consent data to the SDK.
+
+You own the AppsFlyer SDK, so you also own when it starts. If you need consent before the first session, collect it inside the `registerSessionReadyListener` block and call `start()` there once the consent data is set.
+
+### Use a CMP to collect consent data
+
+A CMP that supports TCF v2.2 stores DMA consent data in `UserDefaults`. To let the SDK read it and attach it to every event:
+
+- In `didFinishLaunching`, call `AppsFlyerLib.shared().enableTCFDataCollection(true)` and create the destination as usual.
+- In the session-ready block, use the CMP to decide whether to show the consent dialog.
+- When the CMP confirms the user's decision and the data is available in `UserDefaults`, call `start()`.
+
+```swift
+class AppDelegate: UIResponder, UIApplicationDelegate {
+    var analytics: Analytics?
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let af = AppsFlyerLib.shared()
+        af.initialize(devKey: "AF_DEV_KEY", appId: "APPLE_APP_ID")
+        af.handleLaunchOptions(launchOptions)
+        af.enableTCFDataCollection(true)
+        // Set af.delegate / af.deepLinkDelegate here, before you create the destination.
+
+        analytics = Analytics(configuration: Configuration(writeKey: "SEGMENT_WRITE_KEY").setTrackedApplicationLifecycleEvents(.all))
+        analytics?.add(plugin: AppsFlyerDestination())
+
+        af.registerSessionReadyListener {
+            if cmpManager.hasConsent() {
+                af.start()
+            } else {
+                cmpManager.withOnCmpButtonClickedCallback { _ in af.start() }
+            }
+        }
+        return true
+    }
+}
+```
+
+### Collect consent data manually
+
+If your app doesn't use a TCF v2.2 CMP, pass the consent data to the SDK with `setConsentData` inside the session-ready block, then call `start()`. First decide whether GDPR applies to the user.
+
+If GDPR applies:
+
+- Check whether you already stored the user's consent. If you didn't, show your consent dialog.
+- Create an `AppsFlyerConsent` object with `isUserSubjectToGDPR: true` and the user's answers: `hasConsentForDataUsage` (data use for advertising), `hasConsentForAdsPersonalization` (personalized advertising), and `hasConsentForAdStorage` (ad storage).
+
+```swift
+af.registerSessionReadyListener {
+    af.setConsentData(AppsFlyerConsent(isUserSubjectToGDPR: true,
+                                       hasConsentForDataUsage: true,
+                                       hasConsentForAdsPersonalization: true,
+                                       hasConsentForAdStorage: true))
+    af.start()
+}
+```
+
+If GDPR doesn't apply:
+
+```swift
+af.registerSessionReadyListener {
+    af.setConsentData(AppsFlyerConsent(isUserSubjectToGDPR: false,
+                                       hasConsentForDataUsage: nil,
+                                       hasConsentForAdsPersonalization: nil,
+                                       hasConsentForAdStorage: nil))
+    af.start()
+}
+```
 
 
-## <a id="examples"> Examples
+## <a id="migration"></a>Migration from 6.x
 
-This project  has [4 examples](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/tree/master/examples) for objective-C and Swift (with troubleshooting). To give it a try , clone this repo and from each example first run `pod install` to install project dependancies.
+Version 7.1.0 removes the 6.x public API. The destination no longer owns the AppsFlyer SDK, so each removed call has a replacement on `AppsFlyerLib` in your app (AppsFlyerLib 7.1.0).
+
+### <a id="migration-api"></a>API replacements
+
+| 6.x API | 7.1.0 replacement |
+| --- | --- |
+| CocoaPods pods `segment-appsflyer-ios` and `segment-appsflyer-ios/Strict` | Swift Package Manager, product `segment-appsflyer-ios`. See [Installation](#installation). The package doesn't offer a strict mode (no-IDFA) variant. |
+| Segment analytics-ios | Segment [Analytics-Swift](https://github.com/segmentio/analytics-swift) 1.9.4 or a later 1.x release. |
+| `SEGAppsFlyerIntegrationFactory.instance` | `analytics.add(plugin: AppsFlyerDestination())` |
+| `createWithLaunchDelegate:` | Set `AppsFlyerLib.shared().delegate` before you create the destination. |
+| `createWithLaunchDelegate:andDeepLinkDelegate:` | Set `AppsFlyerLib.shared().delegate` and `AppsFlyerLib.shared().deepLinkDelegate` before you create the destination. |
+| `createWithLaunchDelegate:andManualMode:` | Set `AppsFlyerLib.shared().delegate`, and call `start()` from your `registerSessionReadyListener` block when you're ready. |
+| `createWithLaunchDelegate:andDeepLinkDelegate:andManualMode:` | Set both delegates on `AppsFlyerLib.shared()`, and call `start()` from your `registerSessionReadyListener` block when you're ready. |
+| `createWithManualMode:` | You own `start()`. Call it from your `registerSessionReadyListener` block when you're ready. There's no manual mode flag. |
+| `SEGAppsFlyerIntegration` `start` and `initWithSettings:...` | `AppsFlyerLib.shared().initialize(devKey:appId:)`, then `AppsFlyerLib.shared().registerSessionReadyListener { AppsFlyerLib.shared().start() }`. |
+| Launch options handling | `AppsFlyerLib.shared().handleLaunchOptions(_:)` |
+| Dev key and Apple app ID from the Segment dashboard | The `devKey` and `appId` arguments of `AppsFlyerLib.shared().initialize(devKey:appId:)`. The destination ignores the dashboard fields. |
+| `SEGAppsFlyerLibDelegate` | `AppsFlyerLibDelegate`, set as `AppsFlyerLib.shared().delegate`. |
+| `SEGAppsFlyerDeepLinkDelegate` | `AppsFlyerDeepLinkDelegate`, set as `AppsFlyerLib.shared().deepLinkDelegate`. |
+| `identify` writing `customerUserID` | `AppsFlyerLib.shared().customerUserID = "..."` |
+| `identify` writing the `currencyCode` trait | `AppsFlyerLib.shared().currencyCode = "..."` |
+| `identify` writing custom data (`email`, `firstName`, `lastName`, `username` traits) | `AppsFlyerLib.shared().customData = [...]` |
+| Objective-C API and bridging header | Swift only. |
+
+### <a id="migration-behavior"></a>Behavior changes
+
+- `identify` no longer writes the customer user ID, the SDK currency, or custom data to AppsFlyer. Set them on `AppsFlyerLib.shared()` in your app, using the replacements above.
+- There is no manual mode. You own `start()` in all cases.
+- The destination now sends `Organic Install` for organic installs and `Install Attributed` for non-organic installs (6.x sent `Install Attributed` for both). It doesn't send `Deep Link Opened` because the SDK 7 adapter channel has no app-open attribution callback.
+- The destination now sends `Direct Deep Link` and `Deferred Deep Link` events.
+- CocoaPods and analytics-ios aren't supported.
+- Minimum deployment target raised from iOS 10 to iOS 13 (and tvOS 13 is now supported).
+- Revenue mapping now requires both a numeric `revenue` and a string `currency` property, maps them to `af_revenue` and `af_currency`, and strips the original `revenue` and `currency` keys. A non-numeric `revenue` string is no longer sent as `NaN`.
+- The `trackAttributionData` setting is the only dashboard setting the destination reads.
 
 
+## <a id="known-limitations"></a>Known limitations
+
+- The destination doesn't replay conversion data or deep link results that ran before it was created. Create it at launch.
+- If AppsFlyer is stopped when you create the destination, the destination retries registration on subsequent settings updates and tracked events until AppsFlyer is available. While AppsFlyer stays unavailable, tracked events are logged and dropped.
+- After you set `AppsFlyerLib.shared().isStopped = true` and then `false`, the destination doesn't re-register. Remove it with `analytics.remove(plugin:)` and add a new `AppsFlyerDestination()`.
+- Registering can trigger the deferred deep link. Set `deepLinkDelegate` before you create the destination, or your delegate misses it.
+
+
+## <a id="examples"></a>Examples
+
+The sample app is in [`examples/SwiftSample`](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/tree/master/examples/SwiftSample). It uses Swift Package Manager and the host-owned setup. Open `examples/SwiftSample/SwiftSample.xcodeproj` in Xcode, copy `examples/SwiftSample/.env.example` to `examples/SwiftSample/.env` and set your AppsFlyer dev key, Apple app ID, and Segment write key there (git ignores `.env`), then run it on a simulator. The project is generated from `project.yml`; after you change that file, run `xcodegen generate` in the sample folder.

@@ -1,0 +1,44 @@
+name: CI - E2E
+on:
+  workflow_call:
+
+jobs:
+  E2E:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+    - uses: actions/checkout@v5
+    - name: Show Xcode
+      run: xcodebuild -version
+    - name: Install tools
+      run: |
+        command -v jq >/dev/null || brew install jq
+        command -v xcodegen >/dev/null || brew install xcodegen
+    - name: Write sample keys
+      env:
+        AF_DEV_KEY: ${{ secrets.AF_DEV_KEY }}
+        APPLE_APP_ID: ${{ secrets.APPLE_APP_ID }}
+        SEGMENT_WRITE_KEY: ${{ secrets.SEGMENT_WRITE_KEY }}
+      run: |
+        if [ -z "$AF_DEV_KEY" ] || [ -z "$APPLE_APP_ID" ] || [ -z "$SEGMENT_WRITE_KEY" ]; then
+          echo "Missing AF_DEV_KEY, APPLE_APP_ID, or SEGMENT_WRITE_KEY repo secrets"
+          exit 1
+        fi
+        printf 'AF_DEV_KEY=%s\nAPPLE_APP_ID=%s\nSEGMENT_WRITE_KEY=%s\n' \
+          "$AF_DEV_KEY" "$APPLE_APP_ID" "$SEGMENT_WRITE_KEY" > examples/SwiftSample/.env
+    - name: Detect Available iOS Simulator
+      id: detect-simulator
+      run: |
+        UDID=$(xcrun simctl list devices available iOS | grep -m 1 "iPhone" | grep -oE '\([A-Z0-9-]+\)' | tr -d '()' || true)
+        if [ -z "$UDID" ]; then
+          echo "No available iPhone simulator found"
+          exit 1
+        fi
+        echo "Using simulator: $UDID"
+        echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+    - name: Run E2E
+      env:
+        SIMULATOR: ${{ steps.detect-simulator.outputs.udid }}
+      run: make e2e
