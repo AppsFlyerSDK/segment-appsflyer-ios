@@ -42,7 +42,7 @@ final class SampleModel: ObservableObject {
             completion()
         }
 
-        // al: simulator has no dismissible ATT prompt in headless e2e; skip the dialog there
+        // Simulator has no dismissible ATT prompt in headless E2E; skip the dialog there.
         #if targetEnvironment(simulator)
         finish()
         #else

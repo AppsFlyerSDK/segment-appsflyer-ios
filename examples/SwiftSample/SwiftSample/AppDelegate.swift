@@ -18,6 +18,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     private(set) var analytics: Analytics?
     private var didRunPostStartAutoAPIs = false
+    private var didFinishAutoAPIs = false
+    private var didReceiveConversionData = false
+    private var didLogAutoRunComplete = false
 
     func application(
         _ application: UIApplication,
@@ -130,7 +133,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             "[AF_QA][logEvent] name=af_qa_custom_purchase params={af_revenue:19.99,af_currency:USD,af_content_id:sku_42,is_promo:true,metadata:{campaign:rc_e2e,tier:gold}}"
         )
 
-        AfQALogger.log("[AF_QA][AUTO_APIS] --- Auto run complete ---")
+        didFinishAutoAPIs = true
+        logAutoRunCompleteIfReady()
+    }
+
+    private func logAutoRunCompleteIfReady() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.didFinishAutoAPIs, self.didReceiveConversionData, !self.didLogAutoRunComplete else { return }
+            self.didLogAutoRunComplete = true
+            AfQALogger.log("[AF_QA][AUTO_APIS] --- Auto run complete ---")
+        }
     }
 
     private static func launchDeepLinkURL() -> URL? {
@@ -153,6 +165,8 @@ extension AppDelegate: AppsFlyerLibDelegate {
         AfQALogger.log("[AF_QA][CALLBACK][onInstallConversionData] received: {is_first_launch=\(firstLaunch), \(conversionInfo)}")
         DispatchQueue.main.async {
             SampleModel.shared.applyConversionData(conversionInfo)
+            self.didReceiveConversionData = true
+            self.logAutoRunCompleteIfReady()
         }
     }
 
@@ -160,6 +174,8 @@ extension AppDelegate: AppsFlyerLibDelegate {
         AfQALogger.log("[AF_QA][CALLBACK][onInstallConversionData] error: \(error.localizedDescription)")
         DispatchQueue.main.async {
             SampleModel.shared.applyConversionData(["error": error.localizedDescription])
+            self.didReceiveConversionData = true
+            self.logAutoRunCompleteIfReady()
         }
     }
 }
