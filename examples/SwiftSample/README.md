@@ -20,7 +20,7 @@ cp .env.example .env
 
 - Open `SwiftSample.xcodeproj` in Xcode.
 - Pick an iOS simulator and run the `SwiftSample` scheme.
-- Tap **Track Purchase**. The app tracks `Purchase` with `revenue: 9.99` and `currency: "USD"`.
+- Tap **Track purchase**. The app tracks `Purchase` with `revenue: 9.99` and `currency: "USD"`.
 
 To build from the command line:
 

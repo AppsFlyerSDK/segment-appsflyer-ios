@@ -4,7 +4,7 @@
 
 ## This is a Segment wrapper for AppsFlyer SDK that is built with iOS SDK v7.1.0.
 
-[![CI - Tests](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/unit-tests-workflow.yml/badge.svg)](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/unit-tests-workflow.yml)
+[![CI](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/AppsFlyerSDK/segment-appsflyer-ios/actions/workflows/ci.yml)
 
 ----------
 🛠 In order for us to provide optimal support, please contact AppsFlyer support through the Customer Assistant Chatbot for assistance with troubleshooting issues or product guidance. </br>
@@ -22,7 +22,7 @@ To do so, please follow [this article](https://support.appsflyer.com/hc/en-us/ar
   - [Optional host setup](#optional-host-setup)
 - [What the destination does](#what-it-does)
   - [Tracked events](#tracked-events)
-  - [Install Attributed event](#install_attributed)
+  - [Install Attributed and Organic Install events](#install_attributed)
   - [Deep link events](#deep-link-events)
   - [What the destination never does](#never-does)
   - [Segment dashboard settings](#dashboard)
@@ -138,21 +138,24 @@ The destination doesn't send these event names to AppsFlyer:
 
 Revenue mapping:
 
-- If the properties hold a `revenue` value (a number other than a boolean, or a string that parses as a finite number), the event also gets `af_revenue` with that number.
-- The event also gets `af_currency`. It takes the `currency` property when that's a string, and `USD` otherwise.
-- The original `revenue` and `currency` properties stay in the event.
-- A `revenue` string that doesn't parse as a number adds neither `af_revenue` nor `af_currency`.
+- If the properties hold both a `revenue` value (a number other than a boolean, or a string that parses as a finite number) and a string `currency` value, the destination maps them to `af_revenue` and `af_currency` and removes the original `revenue` and `currency` keys.
+- If `revenue` doesn't parse as a finite number, or if `currency` isn't a string, the destination adds neither `af_revenue` nor `af_currency` and leaves the properties unchanged.
 - Without a `revenue` value, the properties go through unchanged.
 
-For example, `analytics.track(name: "Purchase", properties: ["revenue": 10.1, "currency": "ILS"])` reaches AppsFlyer as `Purchase` with `revenue`, `currency`, `af_revenue: 10.1`, and `af_currency: "ILS"`.
+For example, `analytics.track(name: "Purchase", properties: ["revenue": 10.1, "currency": "ILS"])` reaches AppsFlyer as `Purchase` with `af_revenue: 10.1` and `af_currency: "ILS"`.
 
-### <a id="install_attributed"></a>Install Attributed event
+### <a id="install_attributed"></a>Install Attributed and Organic Install events
 
-When AppsFlyer returns conversion data, the destination sends the Segment event `Install Attributed`. Rules:
+When AppsFlyer returns conversion data, the destination sends a Segment event:
+
+- `Install Attributed` when `af_status` is `Non-organic`, with the payload below.
+- `Organic Install` (no properties) for organic installs.
+
+Rules:
 
 - It only sends the event when **Track Attribution Data** is on in the Segment dashboard for the AppsFlyer destination.
-- It sends the event once per app install, for organic and non-organic installs. If the 6.x destination already sent it, the destination doesn't send it again.
-- If conversion data arrives before Segment delivers settings that include the AppsFlyer destination, the destination holds the latest result. It forwards the result when the setting is on and drops it when the setting is off.
+- It sends one install attribution event per app install. If the 6.x destination already sent it, the destination doesn't send it again.
+- If conversion data arrives before **Track Attribution Data** is enabled in Segment settings, the destination holds the latest result and forwards it if settings later enable it.
 - A conversion failure writes a log line. It sends no event.
 
 Payload:
@@ -186,7 +189,7 @@ When the destination registers, it reports plugin info to AppsFlyer once: plugin
 
 ### <a id="dashboard"></a>Segment dashboard settings
 
-The destination reads one setting, **Track Attribution Data**, from the first settings Segment delivers that include the AppsFlyer destination. Segment's built-in defaults on an offline first launch don't count, so the destination keeps holding conversion data until real settings arrive. A missing or non-boolean value counts as off, and later settings refreshes don't change it. The destination ignores the dev key and Apple app ID fields in the dashboard. Set both in your app with `initialize(devKey:appId:)`.
+The destination reads one setting, **Track Attribution Data**, on every settings update Segment delivers that includes the AppsFlyer destination. Segment's built-in defaults on an offline first launch don't include an AppsFlyer entry, so the destination keeps holding conversion data until settings enable it. Truthy boolean, numeric, and string values (`true`, `1`, `"true"`, `"1"`, `"yes"`) count as on; missing or other values count as off. The destination ignores the dev key and Apple app ID fields in the dashboard. Set both in your app with `initialize(devKey:appId:)`.
 
 
 ## <a id="getconversiondata"></a>Get conversion data in your app
@@ -386,17 +389,18 @@ Version 7.1.0 removes the 6.x public API. The destination no longer owns the App
 
 - `identify` no longer writes the customer user ID, the SDK currency, or custom data to AppsFlyer. Set them on `AppsFlyerLib.shared()` in your app, using the replacements above.
 - There is no manual mode. You own `start()` in all cases.
-- The destination doesn't send the `Organic Install` or `Deep Link Opened` events. It sends one `Install Attributed` event, as 6.x did. The SDK 7 adapter channel has no app-open attribution callback, so there is no `Deep Link Opened` replacement.
+- The destination now sends `Organic Install` for organic installs and `Install Attributed` for non-organic installs (6.x sent `Install Attributed` for both). It doesn't send `Deep Link Opened` because the SDK 7 adapter channel has no app-open attribution callback.
 - The destination now sends `Direct Deep Link` and `Deferred Deep Link` events.
 - CocoaPods and analytics-ios aren't supported.
-- A non-numeric `revenue` string is no longer sent as `NaN`. The event goes to AppsFlyer without `af_revenue` or `af_currency`.
+- Minimum deployment target raised from iOS 10 to iOS 13 (and tvOS 13 is now supported).
+- Revenue mapping now requires both a numeric `revenue` and a string `currency` property, maps them to `af_revenue` and `af_currency`, and strips the original `revenue` and `currency` keys. A non-numeric `revenue` string is no longer sent as `NaN`.
 - The `trackAttributionData` setting is the only dashboard setting the destination reads.
 
 
 ## <a id="known-limitations"></a>Known limitations
 
 - The destination doesn't replay conversion data or deep link results that ran before it was created. Create it at launch.
-- If AppsFlyer is stopped when you create the destination, the destination tries to register again when Segment delivers its first settings. If AppsFlyer is still stopped at that point, the destination drops events and forwards no callbacks for its lifetime.
+- If AppsFlyer is stopped when you create the destination, the destination retries registration on subsequent settings updates and tracked events until AppsFlyer is available. While AppsFlyer stays unavailable, tracked events are logged and dropped.
 - After you set `AppsFlyerLib.shared().isStopped = true` and then `false`, the destination doesn't re-register. Remove it with `analytics.remove(plugin:)` and add a new `AppsFlyerDestination()`.
 - Registering can trigger the deferred deep link. Set `deepLinkDelegate` before you create the destination, or your delegate misses it.
 
