@@ -266,7 +266,8 @@ android_is_alive() {
 
 # --- iOS ---
 
-IOS_UDID=""
+IOS_UDID="${IOS_UDID:-}"
+IOS_UDID_LOGGED=false
 IOS_LAST_PID=""
 
 ios_get_booted_udid() {
@@ -281,7 +282,10 @@ ios_ensure_udid() {
       log_fail "No booted iOS simulator found. Boot one with: xcrun simctl boot <UDID>"
       exit 1
     fi
+  fi
+  if [[ "$IOS_UDID_LOGGED" != true ]]; then
     log_info "Using simulator: $IOS_UDID"
+    IOS_UDID_LOGGED=true
   fi
 }
 
@@ -833,7 +837,7 @@ main() {
       device=$(android_get_device 2>/dev/null || true)
       log_info "Android device: ${device:-<none — dry run>}"
     else
-      IOS_UDID=$(ios_get_booted_udid 2>/dev/null || true)
+      IOS_UDID="${IOS_UDID:-$(ios_get_booted_udid 2>/dev/null || true)}"
       log_info "iOS simulator: ${IOS_UDID:-<none — dry run>}"
     fi
   else

@@ -31,15 +31,14 @@ jobs:
     - name: Detect Available iOS Simulator
       id: detect-simulator
       run: |
-        LINE=$(xcrun simctl list devices available iOS | grep -m 1 "iPhone" || true)
-        if [ -z "$LINE" ]; then
+        UDID=$(xcrun simctl list devices available iOS | grep -m 1 "iPhone" | grep -oE '\([A-Z0-9-]+\)' | tr -d '()' || true)
+        if [ -z "$UDID" ]; then
           echo "No available iPhone simulator found"
           exit 1
         fi
-        NAME=$(echo "$LINE" | sed -E 's/^[[:space:]]+//; s/ \([^)]+\).*//')
-        echo "Using simulator: $NAME"
-        echo "name=$NAME" >> "$GITHUB_OUTPUT"
+        echo "Using simulator: $UDID"
+        echo "udid=$UDID" >> "$GITHUB_OUTPUT"
     - name: Run E2E
       env:
-        SIMULATOR: ${{ steps.detect-simulator.outputs.name }}
+        SIMULATOR: ${{ steps.detect-simulator.outputs.udid }}
       run: make e2e
