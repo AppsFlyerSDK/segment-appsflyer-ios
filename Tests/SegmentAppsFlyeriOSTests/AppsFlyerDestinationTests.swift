@@ -122,8 +122,8 @@ final class AppsFlyerDestinationTests: XCTestCase {
         let info = reporter.pluginInfos[0]
         XCTAssertTrue(info.plugin == .segment)
         let version: String = AppsFlyerDestination.version()
+        XCTAssertEqual(version, "7.1.0")
         XCTAssertEqual(info.version, version)
-        XCTAssertNotNil(version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression), version)
         XCTAssertEqual(info.additionalParams, ["Segment": "Analytics-Swift", "Platform": "iOS"])
     }
 
@@ -140,14 +140,85 @@ final class AppsFlyerDestinationTests: XCTestCase {
     }
 
     func test_stoppedSdkDropsEvents() {
-        let destination = makeDestination(reporters: [nil, nil])
+        let destination = makeDestination(reporters: [nil, nil, nil])
         deliverInitial(destination)
 
         let result = destination.track(event: trackEvent("Purchase", ["revenue": 5]))
-        deliverInitial(destination)
 
         XCTAssertNotNil(result)
+        XCTAssertEqual(registerCount, 3)
+        XCTAssertTrue(reporter.events.isEmpty)
+    }
+
+    func test_registerRetriesOnRefreshAndTrack() {
+        let destination = makeDestination(reporters: [nil, nil, reporter])
+        deliverInitial(destination)
         XCTAssertEqual(registerCount, 2)
+
+        let result = destination.track(event: trackEvent("Purchase", ["revenue": 5]))
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(registerCount, 3)
+        XCTAssertEqual(reporter.pluginInfos.count, 1)
+        XCTAssertEqual(reporter.events.map(\.name), ["Purchase"])
+    }
+
+    func test_registerRetriesOnRefresh() {
+        let destination = makeDestination(reporters: [nil, nil, reporter])
+        deliverInitial(destination)
+        destination.update(settings: settings(trackAttributionData: true), type: .refresh)
+
+        XCTAssertEqual(registerCount, 3)
+        XCTAssertEqual(reporter.pluginInfos.count, 1)
+    }
+
+    func test_concurrentRegisterRetriesOnlyRegisterOnce() {
+        let lock = NSLock()
+        var attempts = 0
+        let firstEntered = DispatchSemaphore(value: 0)
+        let allowReturn = DispatchSemaphore(value: 0)
+
+        let destination = AppsFlyerDestination(
+            register: { [unowned self] _ in
+                lock.lock()
+                attempts += 1
+                let current = attempts
+                lock.unlock()
+                if current == 1 { return nil }
+                if current == 2 {
+                    firstEntered.signal()
+                    allowReturn.wait()
+                }
+                return self.reporter
+            },
+            unregister: { _ in },
+            userDefaults: defaults,
+            track: nil
+        )
+
+        let group = DispatchGroup()
+        let queue = DispatchQueue(label: "register.race.test", attributes: .concurrent)
+
+        group.enter()
+        queue.async {
+            self.deliverInitial(destination)
+            group.leave()
+        }
+
+        XCTAssertEqual(firstEntered.wait(timeout: .now() + 2), .success)
+
+        group.enter()
+        queue.async {
+            _ = destination.track(event: self.trackEvent("Purchase", ["revenue": 5]))
+            group.leave()
+        }
+
+        allowReturn.signal()
+        XCTAssertEqual(group.wait(timeout: .now() + 2), .success)
+
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(reporter.pluginInfos.count, 1)
+        XCTAssertEqual(reporter.events.map(\.name), ["Purchase"])
     }
 
     func test_shutdownUnregisters() {
@@ -163,7 +234,7 @@ final class AppsFlyerDestinationTests: XCTestCase {
     func test_readdAfterShutdownRegistersAgain() {
         let second = FakeReporter()
         let destination = makeDestination(reporters: [reporter, second])
-        let analytics = Analytics(configuration: Configuration(writeKey: "test-key"))
+        let analytics = Analytics(configuration: Configuration(writeKey: UUID().uuidString))
 
         destination.configure(analytics: analytics)
         XCTAssertEqual(registerCount, 1)
@@ -214,19 +285,16 @@ final class AppsFlyerDestinationTests: XCTestCase {
         XCTAssertTrue(tracked.isEmpty)
     }
 
-    func test_organicSendsInstallAttributed() {
+    func test_organicSendsOrganicInstall() {
         let destination = makeDestination()
         deliverInitial(destination)
 
         destination.onConversionDataReady(data: ["af_status": "Organic", "is_first_launch": true])
+        destination.onConversionDataReady(data: ["af_status": "Organic", "is_first_launch": true])
 
-        XCTAssertEqual(names(tracked), ["Install Attributed"])
-        assertEqual(tracked[0].properties, [
-            "provider": "AppsFlyer",
-            "campaign": ["source": "", "name": "", "ad_group": ""],
-            "af_status": "Organic",
-            "is_first_launch": true,
-        ])
+        XCTAssertEqual(names(tracked), ["Organic Install"])
+        XCTAssertNil(tracked[0].properties)
+        XCTAssertTrue(defaults.bool(forKey: installKey))
     }
 
     func test_attributionOffNoEvent() {
@@ -249,16 +317,18 @@ final class AppsFlyerDestinationTests: XCTestCase {
         XCTAssertEqual(names(tracked), ["Install Attributed"])
     }
 
-    func test_pendingClearedWhenDisabled() {
+    func test_pendingFlushedWhenRefreshEnablesAttribution() {
         let destination = makeDestination()
         destination.onConversionDataReady(data: conversion)
 
         deliverInitial(destination, trackAttributionData: false)
-        destination.update(settings: settings(trackAttributionData: true), type: .refresh)
-        deliverInitial(destination, trackAttributionData: true)
-
         XCTAssertTrue(tracked.isEmpty)
         XCTAssertFalse(defaults.bool(forKey: installKey))
+
+        destination.update(settings: settings(trackAttributionData: true), type: .refresh)
+
+        XCTAssertEqual(names(tracked), ["Install Attributed"])
+        XCTAssertTrue(defaults.bool(forKey: installKey))
     }
 
     func test_pendingLatestWins() {
@@ -295,18 +365,39 @@ final class AppsFlyerDestinationTests: XCTestCase {
         XCTAssertFalse(defaults.bool(forKey: installKey))
     }
 
-    func test_refreshDoesNotChangeFlag() {
+    func test_refreshUpdatesFlag() {
         let destination = makeDestination()
         deliverInitial(destination, trackAttributionData: false)
         destination.update(settings: settings(trackAttributionData: true), type: .refresh)
 
         destination.onConversionDataReady(data: conversion)
 
+        XCTAssertEqual(names(tracked), ["Install Attributed"])
+
+        // Disabling on a later refresh prevents forwarding while off.
+        tracked = []
+        defaults.removeObject(forKey: installKey)
+        destination.update(settings: settings(trackAttributionData: false), type: .refresh)
+        destination.onConversionDataReady(data: conversion)
+
         XCTAssertTrue(tracked.isEmpty)
     }
 
-    func test_missingFlagMeansOff() {
-        for value: Any? in [nil, "true", 1, NSNull()] {
+    func test_truthyFlagValuesEnableAttribution() {
+        for value: Any in [true, 1, "true", "TRUE", "1", "yes"] {
+            tracked = []
+            defaults.removeObject(forKey: installKey)
+            let destination = makeDestination()
+            deliverInitial(destination, trackAttributionData: value)
+
+            destination.onConversionDataReady(data: conversion)
+
+            XCTAssertEqual(names(tracked), ["Install Attributed"], "value: \(value)")
+        }
+    }
+
+    func test_falsyFlagValuesDisableAttribution() {
+        for value: Any? in [nil, false, 0, "false", "0", "abc", NSNull()] {
             tracked = []
             let destination = makeDestination()
             deliverInitial(destination, trackAttributionData: value)
@@ -338,6 +429,7 @@ final class AppsFlyerDestinationTests: XCTestCase {
 
         XCTAssertEqual(names(tracked), ["Deferred Deep Link", "Deferred Deep Link"])
         for event in tracked {
+            XCTAssertEqual(event.properties.map { Set($0.keys) }, ["provider", "campaign"])
             XCTAssertEqual(event.properties?["provider"] as? String, "AppsFlyer")
             let campaign = event.properties?["campaign"] as? String
             XCTAssertEqual(Set(campaign?.split(separator: ";").map(String.init) ?? []),
@@ -352,6 +444,7 @@ final class AppsFlyerDestinationTests: XCTestCase {
         destination.forwardDeepLink(status: .found, isDeferred: false, mediaSource: "sms", campaign: "spring", deeplinkValue: "hats")
 
         XCTAssertEqual(names(tracked), ["Direct Deep Link"])
+        XCTAssertEqual(tracked[0].properties.map { Set($0.keys) }, ["provider", "campaign"])
         XCTAssertEqual(tracked[0].properties?["provider"] as? String, "AppsFlyer")
         let campaign = tracked[0].properties?["campaign"] as? String
         XCTAssertEqual(Set(campaign?.split(separator: ";").map(String.init) ?? []),
@@ -377,6 +470,45 @@ final class AppsFlyerDestinationTests: XCTestCase {
         XCTAssertEqual(Set(campaign?.split(separator: ";").map(String.init) ?? []), ["source=", "name=", "product="])
     }
 
+    func test_deepLinkBeforeConfigureIsFlushed() {
+        let destination = AppsFlyerDestination(register: { _ in self.reporter }, unregister: { _ in },
+                                               userDefaults: defaults, track: nil)
+        destination.forwardDeepLink(status: .found, isDeferred: true, mediaSource: "email", campaign: "winter", deeplinkValue: "shoes")
+
+        let analytics = Analytics(configuration: Configuration(writeKey: UUID().uuidString))
+        let spy = EventSpy()
+        let seen = expectation(description: "deep link flushed")
+        var received: [TrackEvent] = []
+        spy.onEvent = {
+            if $0.event == "Deferred Deep Link" {
+                received.append($0)
+                seen.fulfill()
+            }
+        }
+        analytics.add(plugin: spy)
+        destination.configure(analytics: analytics)
+
+        wait(for: [seen], timeout: 5)
+        XCTAssertEqual(received.count, 1)
+        let props = received[0].properties?.dictionaryValue
+        XCTAssertEqual(props.map { Set($0.keys) }, ["provider", "campaign"])
+        XCTAssertEqual(props?["provider"] as? String, "AppsFlyer")
+        let campaign = props?["campaign"] as? String
+        XCTAssertEqual(Set(campaign?.split(separator: ";").map(String.init) ?? []),
+                       ["source=email", "name=winter", "product=shoes"])
+    }
+
+    func test_nonJsonConversionDataDoesNotSetInstallFlag() {
+        let destination = AppsFlyerDestination(register: { _ in self.reporter }, unregister: { _ in },
+                                               userDefaults: defaults, track: nil)
+        destination.configure(analytics: Analytics(configuration: Configuration(writeKey: UUID().uuidString)))
+        deliverInitial(destination)
+
+        destination.onConversionDataReady(data: ["af_status": "Non-organic", "bad": NSObject()])
+
+        XCTAssertFalse(defaults.bool(forKey: installKey))
+    }
+
     // MARK: - Track
 
     func test_trackRevenueAndCurrency() {
@@ -389,20 +521,33 @@ final class AppsFlyerDestinationTests: XCTestCase {
         let values = reporter.events[0].values
         XCTAssertEqual((values?["af_revenue"] as? NSNumber)?.doubleValue ?? 0, 10.1, accuracy: 0.0001)
         XCTAssertEqual(values?["af_currency"] as? String, "ILS")
-        XCTAssertEqual((values?["revenue"] as? NSNumber)?.doubleValue ?? 0, 10.1, accuracy: 0.0001)
-        XCTAssertEqual(values?["currency"] as? String, "ILS")
+        XCTAssertNil(values?["revenue"])
+        XCTAssertNil(values?["currency"])
         XCTAssertEqual(values?["sku"] as? String, "A1")
     }
 
-    func test_trackRevenueStringDefaultCurrency() {
+    func test_trackRevenueStringWithCurrency() {
         let destination = makeDestination()
 
-        _ = destination.track(event: trackEvent("Purchase", ["revenue": "12.5"]))
+        _ = destination.track(event: trackEvent("Purchase", ["revenue": "12.5", "currency": "USD"]))
 
         let values = reporter.events[0].values
         XCTAssertEqual((values?["af_revenue"] as? NSNumber)?.doubleValue, 12.5)
         XCTAssertEqual(values?["af_currency"] as? String, "USD")
+        XCTAssertNil(values?["revenue"])
+        XCTAssertNil(values?["currency"])
+    }
+
+    func test_trackRevenueWithoutCurrencyUnchanged() {
+        let destination = makeDestination()
+
+        _ = destination.track(event: trackEvent("Purchase", ["revenue": "12.5", "sku": "A1"]))
+
+        let values = reporter.events[0].values
+        XCTAssertNil(values?["af_revenue"])
+        XCTAssertNil(values?["af_currency"])
         XCTAssertEqual(values?["revenue"] as? String, "12.5")
+        XCTAssertEqual(values?["sku"] as? String, "A1")
     }
 
     func test_trackRevenueNotNumeric() {
@@ -467,5 +612,16 @@ final class AppsFlyerDestinationTests: XCTestCase {
         XCTAssertEqual(sdk.customerUserID, before.0)
         XCTAssertEqual(sdk.currencyCode, before.1)
         XCTAssertEqual(sdk.customData.map { NSDictionary(dictionary: $0) }, before.2)
+    }
+}
+
+private final class EventSpy: Segment.Plugin {
+    let type = PluginType.after
+    var analytics: Analytics?
+    var onEvent: ((TrackEvent) -> Void)?
+
+    func execute<T: RawEvent>(event: T?) -> T? {
+        if let track = event as? TrackEvent { onEvent?(track) }
+        return event
     }
 }
